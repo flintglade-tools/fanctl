@@ -1,1 +1,2 @@
 obj-m := nct6687_rs.o
+nct6687_rs-y := driver.o board.o

@@ -79,7 +79,7 @@ const STS_CHECK_DONE: u8 = 1 << 5;
 const STS_LOCK: u8 = 1 << 6;
 
 extern "C" {
-    fn dmi_get_system_info(field: c_int) -> *const c_char;
+    fn nct6687_board_name() -> *const c_char;
 }
 
 fn outb(port: u16, value: u8) {
@@ -103,7 +103,7 @@ fn io_delay() {
 fn board_matches() -> bool {
     // SAFETY: `dmi_get_system_info` returns null or a NUL-terminated string that lives as long
     // as the kernel.
-    let name = unsafe { dmi_get_system_info(bindings::dmi_field_DMI_BOARD_NAME as c_int) };
+    let name = unsafe { nct6687_board_name() };
     // SAFETY: Non-null results are valid NUL-terminated strings (see above).
     !name.is_null() && unsafe { CStr::from_char_ptr(name) }.to_bytes() == BOARD
 }
@@ -423,9 +423,9 @@ unsafe impl Send for Device {}
 unsafe impl Sync for Device {}
 
 impl Device {
-    fn register() -> impl PinInit<Self, Error> {
+    fn register(module: &'static ThisModule) -> impl PinInit<Self, Error> {
         try_pin_init!(Self {
-            inner <- Opaque::try_ffi_init(|slot: *mut bindings::miscdevice| {
+            inner <- Opaque::try_ffi_init(move |slot: *mut bindings::miscdevice| {
                 let mut raw = MiscDeviceOptions { name: c"nct6687" }.into_raw::<Handle>();
                 let fops = &raw mut FOPS;
                 // SAFETY: Module init runs once and before the device exists, so nothing else
@@ -433,7 +433,7 @@ impl Device {
                 // `struct miscdevice`, the layout `MiscDeviceRegistration` wraps transparently.
                 unsafe {
                     fops.write(raw.fops.read());
-                    (*fops).owner = THIS_MODULE.as_ptr();
+                    (*fops).owner = module.as_ptr();
                     raw.fops = fops;
                     slot.write(raw);
                     to_result(bindings::misc_register(slot))
@@ -460,10 +460,10 @@ struct Nct6687Module {
 }
 
 impl kernel::InPlaceModule for Nct6687Module {
-    fn init(_module: &'static ThisModule) -> impl PinInit<Self, Error> {
+    fn init(module: &'static ThisModule) -> impl PinInit<Self, Error> {
         try_pin_init!(Self {
             _window: reserve()?,
-            _device <- Device::register(),
+            _device <- Device::register(module),
         })
     }
 }

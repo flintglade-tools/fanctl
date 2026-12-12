@@ -26,13 +26,9 @@ fi
 [[ -x $here/cli/target/release/fanctl ]] || { echo "build first: (cd $here/cli && cargo build --release)" >&2; exit 1; }
 
 install -d -m 0755 "$lib" /var/cache/nct6687-rs
-install -m 0644 "$here/kmod/nct6687_rs.rs" "$here/kmod/Kbuild" "$lib/"
+install -m 0644 "$here/kmod/nct6687_rs.rs" "$here/kmod/board.c" "$here/kmod/Kbuild" "$lib/"
 install -m 0755 "$here/kmod/build.sh" "$here/kmod/load.sh" "$lib/"
 install -m 0755 "$here/cli/target/release/fanctl" /usr/local/bin/fanctl
-# Reuse a compiler already extracted next to this script instead of fetching it again.
-if [[ ! -d /var/cache/nct6687-rs/toolchain && -d $here/toolchain ]]; then
-    cp -a "$here/toolchain" /var/cache/nct6687-rs/toolchain
-fi
 chown -R root:root "$lib" /var/cache/nct6687-rs
 
 echo 'KERNEL=="nct6687", GROUP="wheel", MODE="0660"' > /etc/udev/rules.d/70-nct6687.rules
